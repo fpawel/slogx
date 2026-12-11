@@ -72,7 +72,7 @@ func (h *PrettyHandler) jsonAttrFormatter(m map[string]any) string {
 		return ""
 	}
 
-	if h.EnableColor && jsoncolor.IsColorTerminal(h.Logger.Writer()) {
+	if h.EnableColor {
 		buf := bytes.NewBuffer(nil)
 		enc := jsoncolor.NewEncoder(buf)
 		enc.SetColors(jsoncolor.DefaultColors())
@@ -267,17 +267,17 @@ func formatErrorValue(value any) any {
 	}
 	if joined, ok := err.(interface{ Unwrap() []error }); ok {
 		causes := joined.Unwrap()
+		causeMessages := make([]string, 0, len(causes))
 		messages := make([]any, 0, len(causes))
 		for _, cause := range causes {
-			if cause == nil {
-				messages = append(messages, nil)
-			} else if nested, ok := cause.(interface{ Unwrap() []error }); ok {
-				messages = append(messages, formatErrorValue(nested))
-			} else {
-				messages = append(messages, cause.Error())
+			if cause != nil {
+				causeMessages = append(causeMessages, cause.Error())
+				messages = append(messages, formatErrorValue(cause))
 			}
 		}
-		return messages
+		if err.Error() == strings.Join(causeMessages, "\n") {
+			return messages
+		}
 	}
 	return err.Error()
 }

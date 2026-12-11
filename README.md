@@ -8,6 +8,8 @@ Install it with:
 go get github.com/fpawel/slogx
 ```
 
+The root package provides `slogx.Since`, which returns a `slog.Attr` with the elapsed time since a given time.
+
 ## slogpretty
 
 Writes slog records with JSON attributes and optional terminal colors.

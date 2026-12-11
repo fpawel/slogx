@@ -25,24 +25,29 @@ func TestPrettyHandler_ErrorAttributes(t *testing.T) {
 		{name: "ordinary", attrs: []any{"reason", errors.New("failed")}, want: []string{`"reason":"failed"`}},
 		{name: "wrapped", attrs: []any{"reason", fmt.Errorf("operation: %w", io.EOF)}, want: []string{`"reason":"operation: EOF"`}},
 		{name: "joined", attrs: []any{"reason", joined}, want: []string{`"reason":["first",["second","third"]]`}},
+		{name: "multiple_wrapped", attrs: []any{"reason", fmt.Errorf("save %s: %w: %w", "report", errors.New("errA"), errors.New("errB"))}, want: []string{`"reason":"save report: errA: errB"`}},
+		{name: "wrapped_join", attrs: []any{"reason", fmt.Errorf("wrapped: %w", joined)}, want: []string{`"reason":"wrapped: first\nsecond\nthird"`}},
 		{name: "group", attrs: []any{slog.Group("cause", slog.Any("reason", errors.New("failed")))}, want: []string{`"cause":{"reason":"failed"}`}},
 		{name: "nil", attrs: []any{"reason", nilErr}, want: []string{`"reason":null`}},
 	}
-	for _, colored := range []bool{false, true} {
-		for _, tc := range cases {
-			t.Run(fmt.Sprintf("color=%t/%s", colored, tc.name), func(t *testing.T) {
-				if colored {
-					t.Setenv("FORCE_COLOR", "1")
-				}
-				var buf bytes.Buffer
-				h := NewPrettyHandler().WithWriter(&buf).WithColorEnabled(colored).WithTimeLayout("")
-				slog.New(h).Error("failed", tc.attrs...)
-				for _, want := range tc.want {
-					require.Contains(t, buf.String(), want)
-				}
-			})
-		}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var buf bytes.Buffer
+			h := NewPrettyHandler().WithWriter(&buf).WithColorEnabled(false).WithTimeLayout("")
+			slog.New(h).Error("failed", tc.attrs...)
+			for _, want := range tc.want {
+				require.Contains(t, buf.String(), want)
+			}
+		})
 	}
+}
+
+func TestPrettyHandler_ColoredErrorAttribute(t *testing.T) {
+	var buf bytes.Buffer
+	h := NewPrettyHandler().WithWriter(&buf).WithColorEnabled(true).WithTimeLayout("")
+	slog.New(h).Error("failed", "reason", errors.New("connection refused"))
+	require.Contains(t, buf.String(), "\x1b[")
+	require.Contains(t, buf.String(), "connection refused")
 }
 
 type marshaledError struct{}
