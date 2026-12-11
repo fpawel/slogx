@@ -42,12 +42,28 @@ func TestPrettyHandler_ErrorAttributes(t *testing.T) {
 	}
 }
 
-func TestPrettyHandler_ColoredErrorAttribute(t *testing.T) {
-	var buf bytes.Buffer
-	h := NewPrettyHandler().WithWriter(&buf).WithColorEnabled(true).WithTimeLayout("")
-	slog.New(h).Error("failed", "reason", errors.New("connection refused"))
-	require.Contains(t, buf.String(), "\x1b[")
-	require.Contains(t, buf.String(), "connection refused")
+func TestPrettyHandler_WithWriterColor(t *testing.T) {
+	t.Run("writer disables color by default", func(t *testing.T) {
+		var buf bytes.Buffer
+		h := NewPrettyHandler().WithTimeLayout("").WithWriter(&buf)
+		slog.New(h).Error("failed", "reason", errors.New("connection refused"))
+		require.NotContains(t, buf.String(), "\x1b[")
+	})
+
+	t.Run("color can be enabled after writer", func(t *testing.T) {
+		var buf bytes.Buffer
+		h := NewPrettyHandler().WithTimeLayout("").WithWriter(&buf).WithColorEnabled(true)
+		slog.New(h).Error("failed", "reason", errors.New("connection refused"))
+		require.Contains(t, buf.String(), "\x1b[")
+		require.Contains(t, buf.String(), "connection refused")
+	})
+
+	t.Run("writer overrides earlier color setting", func(t *testing.T) {
+		var buf bytes.Buffer
+		h := NewPrettyHandler().WithTimeLayout("").WithColorEnabled(true).WithWriter(&buf)
+		slog.New(h).Error("failed", "reason", errors.New("connection refused"))
+		require.NotContains(t, buf.String(), "\x1b[")
+	})
 }
 
 type marshaledError struct{}

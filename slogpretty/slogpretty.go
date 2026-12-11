@@ -111,10 +111,13 @@ func (h *PrettyHandler) colorize(s string, f func(string, ...interface{}) string
 	return s
 }
 
-// WithWriter returns a copy of the handler with a new output writer.
+// WithWriter returns a copy of the handler with a new output writer. It enables
+// color when w is a terminal file; any later call to WithColorEnabled overrides this setting.
 func (h *PrettyHandler) WithWriter(w io.Writer) *PrettyHandler {
 	clone := h.clone()
 	clone.Logger = log.New(w, "", 0)
+	file, ok := w.(*os.File)
+	clone.EnableColor = ok && file != nil && isatty.IsTerminal(file.Fd())
 	return clone
 }
 
@@ -147,6 +150,7 @@ func (h *PrettyHandler) WithAttrRewriter(f RewriteAttrFunc) *PrettyHandler {
 }
 
 // WithColorEnabled returns a copy of the handler with color enabled or disabled.
+// When called after WithWriter, this setting overrides the writer's terminal detection.
 func (h *PrettyHandler) WithColorEnabled(enabled bool) *PrettyHandler {
 	clone := h.clone()
 	clone.EnableColor = enabled
