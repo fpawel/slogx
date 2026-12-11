@@ -1,3 +1,4 @@
+// Package slogyaml provides a YAML output handler for log/slog.
 package slogyaml
 
 import (
@@ -14,6 +15,7 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
+// YAMLHandler writes slog records as YAML.
 type YAMLHandler struct {
 	Logger          *log.Logger     // Underlying Go logger for output
 	TimestampFormat string          // Format for timestamps (default: "15:04:05")
@@ -25,15 +27,15 @@ type YAMLHandler struct {
 	RewriteAttrFunc RewriteAttrFunc // Optional function to rewrite attributes before output
 }
 
-// RewriteAttrFunc allows rewriting or filtering attributes before output.
+// RewriteAttrFunc rewrites or filters an attribute before output.
 type RewriteAttrFunc func(groups []string, a slog.Attr) slog.Attr
 
-// FormatAttrsFunc formats attributes as a string for log output.
+// FormatAttrsFunc formats attributes for log output.
 type FormatAttrsFunc func(map[string]any) string
 
 // NewYAMLHandler creates a new YAMLHandler with default settings.
 //
-// Color output is enabled if the output is a terminal.
+// The handler writes to standard error by default.
 func NewYAMLHandler() *YAMLHandler {
 	return &YAMLHandler{
 		Logger:          log.New(os.Stderr, "", 0),

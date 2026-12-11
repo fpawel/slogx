@@ -1,3 +1,4 @@
+// Package slogpretty provides a structured, optionally colored slog handler.
 package slogpretty
 
 import (
@@ -20,16 +21,7 @@ import (
 	"github.com/neilotoole/jsoncolor"
 )
 
-// PrettyHandler is a custom slog.Handler that provides human-friendly,
-// colorized, and structured log output, optimized for local development.
-//
-// Features:
-//   - Colorized log levels and messages (if output is a terminal)
-//   - Customizable timestamp format
-//   - Support for log attribute groups and attribute rewriting
-//   - Fast attribute formatting (avoids JSON by default)
-//   - Optional source code location in log output
-//   - Efficient memory usage via sync.Pool for temporary slices
+// PrettyHandler writes slog records with a timestamp, level, message, and JSON attributes.
 type PrettyHandler struct {
 	Logger          *log.Logger     // Underlying Go logger for output
 	TimestampFormat string          // Format for timestamps (default: "15:04:05")
@@ -44,7 +36,7 @@ type PrettyHandler struct {
 // RewriteAttrFunc allows rewriting or filtering attributes before output.
 type RewriteAttrFunc func(groups []string, a slog.Attr) slog.Attr
 
-// FormatAttrsFunc formats attributes as a string for log output.
+// FormatAttrsFunc formats attributes for log output.
 type FormatAttrsFunc func(map[string]any) string
 
 // partsPool is used to reuse temporary slices for log message parts.
@@ -248,6 +240,8 @@ func flattenAttrs(attrs []slog.Attr, groups []string, replace func([]string, slo
 		value := a.Value.Any()
 		if a.Value.Kind() == slog.KindGroup {
 			value = flattenAttrs(a.Value.Group(), append(groups, a.Key), replace)
+		} else {
+			value = formatErrorValue(value)
 		}
 		if v, ok := out[a.Key]; ok {
 			xs, ok := v.([]any)
@@ -261,6 +255,31 @@ func flattenAttrs(attrs []slog.Attr, groups []string, replace func([]string, slo
 		}
 	}
 	return out
+}
+
+func formatErrorValue(value any) any {
+	if _, ok := value.(json.Marshaler); ok {
+		return value
+	}
+	err, ok := value.(error)
+	if !ok || err == nil {
+		return value
+	}
+	if joined, ok := err.(interface{ Unwrap() []error }); ok {
+		causes := joined.Unwrap()
+		messages := make([]any, 0, len(causes))
+		for _, cause := range causes {
+			if cause == nil {
+				messages = append(messages, nil)
+			} else if nested, ok := cause.(interface{ Unwrap() []error }); ok {
+				messages = append(messages, formatErrorValue(nested))
+			} else {
+				messages = append(messages, cause.Error())
+			}
+		}
+		return messages
+	}
+	return err.Error()
 }
 
 // formatSourceInfo returns a string with file, line, and function name for the log record.

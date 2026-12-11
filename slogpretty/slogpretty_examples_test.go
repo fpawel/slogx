@@ -5,7 +5,7 @@ import (
 	"os"
 )
 
-// Example: базовое использование PrettyHandler
+// ExampleNewPrettyHandler_basic shows basic handler configuration.
 func ExampleNewPrettyHandler_basic() {
 	h := NewPrettyHandler().
 		WithColorEnabled(false).
@@ -17,7 +17,7 @@ func ExampleNewPrettyHandler_basic() {
 	// INFO  Hello, world! {"user":["alice","bob"]}
 }
 
-// Example: вывод с атрибутами и группами
+// ExampleNewPrettyHandler_withAttrsAndGroups shows grouped attributes.
 func ExampleNewPrettyHandler_withAttrsAndGroups() {
 	h := NewPrettyHandler().
 		WithColorEnabled(false).

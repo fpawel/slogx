@@ -3,6 +3,9 @@ package slogpretty
 import (
 	"bytes"
 	"context"
+	"errors"
+	"fmt"
+	"io"
 	"log/slog"
 	"runtime"
 	"testing"
@@ -10,6 +13,50 @@ import (
 
 	"github.com/stretchr/testify/require"
 )
+
+func TestPrettyHandler_ErrorAttributes(t *testing.T) {
+	joined := errors.Join(errors.New("first"), errors.Join(errors.New("second"), errors.New("third")))
+	var nilErr error
+	cases := []struct {
+		name  string
+		attrs []any
+		want  []string
+	}{
+		{name: "ordinary", attrs: []any{"reason", errors.New("failed")}, want: []string{`"reason":"failed"`}},
+		{name: "wrapped", attrs: []any{"reason", fmt.Errorf("operation: %w", io.EOF)}, want: []string{`"reason":"operation: EOF"`}},
+		{name: "joined", attrs: []any{"reason", joined}, want: []string{`"reason":["first",["second","third"]]`}},
+		{name: "group", attrs: []any{slog.Group("cause", slog.Any("reason", errors.New("failed")))}, want: []string{`"cause":{"reason":"failed"}`}},
+		{name: "nil", attrs: []any{"reason", nilErr}, want: []string{`"reason":null`}},
+	}
+	for _, colored := range []bool{false, true} {
+		for _, tc := range cases {
+			t.Run(fmt.Sprintf("color=%t/%s", colored, tc.name), func(t *testing.T) {
+				if colored {
+					t.Setenv("FORCE_COLOR", "1")
+				}
+				var buf bytes.Buffer
+				h := NewPrettyHandler().WithWriter(&buf).WithColorEnabled(colored).WithTimeLayout("")
+				slog.New(h).Error("failed", tc.attrs...)
+				for _, want := range tc.want {
+					require.Contains(t, buf.String(), want)
+				}
+			})
+		}
+	}
+}
+
+type marshaledError struct{}
+
+func (marshaledError) Error() string { return "message" }
+
+func (marshaledError) MarshalJSON() ([]byte, error) { return []byte(`{"code":7}`), nil }
+
+func TestPrettyHandler_JSONMarshalerError(t *testing.T) {
+	var buf bytes.Buffer
+	h := NewPrettyHandler().WithWriter(&buf).WithColorEnabled(false).WithTimeLayout("")
+	slog.New(h).Error("failed", "reason", marshaledError{})
+	require.Contains(t, buf.String(), `"reason":{"code":7}`)
+}
 
 func TestPrettyHandler_Levels(t *testing.T) {
 	var buf bytes.Buffer
@@ -147,7 +194,7 @@ func Test_formatSourceInfo(t *testing.T) {
 	r := slog.NewRecord(time.Now(), slog.LevelInfo, "msg", 0)
 	require.Equal(t, "", formatSourceInfo(r))
 
-	// Сымитировать PC
+	// Set a program counter to exercise source formatting.
 	var pc uintptr
 	pc, _, _, _ = getCallerPC()
 	r = slog.NewRecord(time.Now(), slog.LevelInfo, "msg", pc)
