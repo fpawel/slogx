@@ -1,3 +1,4 @@
+// Package slogctx adds structured attributes from context.Context to slog records.
 package slogctx
 
 import (
@@ -7,27 +8,7 @@ import (
 )
 
 type (
-	// Handler implements slog.Handler and supports attributes from context.Context.
-	// It allows adding key-value pairs to the context, which are then included in log records.
-	// The Handler wraps an existing slog.Handler and adds functionality to handle attributes stored in context.Context.
-	//
-	// Design notes and caveats:
-	//   1. Each call to WithValues, WithUniqueValues or WithoutKeys clones the slice of fields to avoid data races.
-	//      This is safe, but may be inefficient if there are many attributes in the context.
-	//   2. Context is not intended for storing large amounts of data. Storing many attributes may increase memory usage and reduce performance.
-	//   3. If an odd number of arguments is passed to WithValues or WithUniqueValues, the last argument is ignored without warning.
-	//      This is for simplicity, but may hide mistakes in argument lists.
-	//   4. NewHandler does not check if the handler is nil. Passing nil will cause a panic on first use.
-	//      This is for API simplicity, but users must ensure a valid handler is provided.
-	//   5. Duplicate keys are allowed and not filtered out in WithValues. Multiple values for the same key may appear in logs.
-	//      This is for simplicity, but may complicate log analysis.
-	//   6. Removing all keys via WithoutAllKeys sets the context value to nil, which may be non-obvious.
-	//
-	// Example usage:
-	//   logger := slog.New(slogctx.NewHandler(existingHandler))
-	//   ctx := slogctx.WithValues(context.Background(), "key1", "value1", "key2", "value2")
-	//   logger.InfoContext(ctx, "Log message with context attributes")
-	// The attributes will be added to the log record when Handle is called.
+	// Handler adds attributes stored in context.Context to records handled by its wrapped handler.
 	Handler struct {
 		slog.Handler
 	}
@@ -51,8 +32,7 @@ var contextKeyFields = &struct{}{}
 // Ensure Handler implements slog.Handler.
 var _ slog.Handler = Handler{}
 
-// NewHandler creates a new Handler wrapping the provided slog.Handler.
-// Note: For simplicity, handler is not checked for nil. Passing nil will cause a panic on use (see design note 4).
+// NewHandler returns a handler that adds context attributes to records.
 func NewHandler(handler slog.Handler) slog.Handler {
 	return Handler{Handler: handler}
 }
@@ -65,7 +45,7 @@ func (h Handler) Enabled(ctx context.Context, level slog.Level) bool {
 
 // Handle adds attributes from context to the log record.
 // It retrieves attributes from context.Context using the contextKeyFields key.
-// If multiple values for the same key are present, all are added to the record (see design note 5).
+// Multiple values for the same key are all added to the record.
 func (h Handler) Handle(ctx context.Context, record slog.Record) error {
 	if p, ok := ctx.Value(contextKeyFields).(*fieldsData); ok {
 		for _, f := range p.slice {
@@ -93,9 +73,7 @@ func (h Handler) WithGroup(name string) slog.Handler {
 
 // WithValues returns a new context with the provided key-value pairs added for logging.
 // Only string keys are accepted and empty keys are ignored.
-// If an odd number of arguments is passed, the last argument is ignored without warning (see design note 3).
-// Duplicate keys are allowed and not filtered out for simplicity (see design note 5).
-// The slice of fields is cloned on each call to avoid data races, but this may be inefficient with many attributes (see design note 1).
+// If args has an odd length, its last value is ignored. Duplicate keys are preserved.
 func WithValues(ctx context.Context, args ...any) context.Context {
 	if ctx == nil {
 		ctx = context.Background()
@@ -103,7 +81,7 @@ func WithValues(ctx context.Context, args ...any) context.Context {
 
 	n := len(args)
 	if n%2 != 0 {
-		n-- // Odd argument is ignored (see design note 3)
+		n--
 	}
 	if n == 0 {
 		return ctx
@@ -133,8 +111,7 @@ func WithValues(ctx context.Context, args ...any) context.Context {
 // WithUniqueValues returns a new context with the provided key-value pairs added for logging,
 // replacing any existing values for the same keys.
 // Only string keys are accepted and empty keys are ignored.
-// If an odd number of arguments is passed, the last argument is ignored without warning (see design note 3).
-// The slice of fields is cloned on each call to avoid data races, but this may be inefficient with many attributes (see design note 1).
+// If args has an odd length, its last value is ignored.
 func WithUniqueValues(ctx context.Context, args ...any) context.Context {
 	if ctx == nil {
 		ctx = context.Background()
@@ -148,7 +125,6 @@ func WithUniqueValues(ctx context.Context, args ...any) context.Context {
 		return ctx
 	}
 
-	// Собираем новые ключи и значения
 	newFields := make([]field, 0, n/2)
 	replaceSet := make(map[string]struct{}, n/2)
 	for i := 0; i+1 < n; i += 2 {
@@ -163,36 +139,30 @@ func WithUniqueValues(ctx context.Context, args ...any) context.Context {
 		return ctx
 	}
 
-	// Определим базовые поля (без тех, что будут заменены)
 	var existing []field
 	if p, ok := ctx.Value(contextKeyFields).(*fieldsData); ok && len(p.slice) > 0 {
 		existing = p.slice
 	}
 
-	// Предвыделим память под итоговый слайс
 	result := make([]field, 0, len(existing)+len(newFields))
 
-	// Добавим только старые поля с уникальными ключами
 	for _, f := range existing {
 		if _, replace := replaceSet[f.key]; !replace {
 			result = append(result, f)
 		}
 	}
 
-	// Добавим новые поля
 	combined := append(result, newFields...)
 
 	return context.WithValue(ctx, contextKeyFields, &fieldsData{slice: combined})
 }
 
 // WithoutAllKeys returns a new context with all logging attributes removed.
-// This is done by setting the context value to nil for the internal key (see design note 6).
 func WithoutAllKeys(ctx context.Context) context.Context {
 	return context.WithValue(ctx, contextKeyFields, nil)
 }
 
 // WithoutKeys returns a new context with the specified keys removed from the logging attributes.
-// The slice of fields is cloned on each call to avoid data races, but this may be inefficient with many attributes (see design note 1).
 func WithoutKeys(ctx context.Context, keys ...string) context.Context {
 	if ctx == nil || len(keys) == 0 {
 		return ctx
@@ -208,7 +178,6 @@ func WithoutKeys(ctx context.Context, keys ...string) context.Context {
 		keySet[k] = struct{}{}
 	}
 
-	// Предвыделяем память для потенциально полного слайса
 	result := make([]field, 0, len(p.slice))
 	for _, f := range p.slice {
 		if _, skip := keySet[f.key]; !skip {

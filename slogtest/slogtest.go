@@ -1,3 +1,4 @@
+// Package slogtest provides handlers and helpers for testing slog output.
 package slogtest
 
 import (
@@ -23,17 +24,12 @@ func NewTestLogger(t *testing.T) (*slog.Logger, *ObservedHandler) {
 	return slog.New(h), h
 }
 
-// NewStdoutTextHandlerWithoutTimestamp creates slog.Handler that prints log records in a text format without
-// time stamp to standard output.
-// It is created using slog.NewTextHandler and is configured with custom handler options.
-// The key feature is the ReplaceAttr function, which removes the timestamp attribute from each log entry,
-// so all logs printed by this handler will not include timestamps.
-// This is useful for testing or when timestamps are not needed in the log output.
+// NewStdoutTextHandlerWithoutTimestamp returns a text handler that writes to standard output without timestamps.
 func NewStdoutTextHandlerWithoutTimestamp() slog.Handler {
 	return slog.NewTextHandler(os.Stdout, &slog.HandlerOptions{
 		ReplaceAttr: func(groups []string, a slog.Attr) slog.Attr {
 			if a.Key == slog.TimeKey {
-				return slog.Attr{} // удалить
+				return slog.Attr{}
 			}
 			return a
 		},

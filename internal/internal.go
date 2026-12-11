@@ -1,3 +1,4 @@
+// Package internal contains shared implementation details for slogx handlers.
 package internal
 
 import (
